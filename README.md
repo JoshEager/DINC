@@ -81,6 +81,44 @@ Under the hood, DINC.py stores the list as JSON in `ACP_AGENTS` in `.env`, and `
 ACP_AGENTS='{"kiro":{"name":"Kiro","command":"kiro-cli acp"}}'
 ```
 
+### If Hermes doesn't show up
+Hermes can install fine and still never appear in the model picker. Before Open Terminal lists an agent, it asks the agent for its models and then switches to each one in turn to read its reasoning options. That whole check has to finish within 20 seconds, or Open Terminal marks the agent as unavailable. With its default settings, Hermes lists every model in its OpenRouter catalog (80 or so), and each switch takes about half a second, so the check runs out of time. On top of that, as of Hermes 0.23.4, switching to `openai/gpt-5.5-pro` this way never finishes at all, so a list that includes it fails no matter how long Open Terminal waits.
+
+The fix is to give Hermes a short list of the OpenRouter models you actually use. Run these in the Open WebUI terminal pane:
+
+1. Save your list as `~/.hermes/openrouter-models.json`. Ids are the ones on [openrouter.ai/models](https://openrouter.ai/models), and keeping it to 20 or fewer leaves plenty of room:
+   ```json
+   {
+     "version": 1,
+     "providers": {
+       "openrouter": {
+         "models": [
+           {"id": "openrouter/free"},
+           {"id": "anthropic/claude-sonnet-5.5"},
+           {"id": "google/gemini-3.8-flash"},
+           {"id": "deepseek/deepseek-v4.1-flash"}
+         ]
+       }
+     }
+   }
+   ```
+2. Point Hermes at it:
+   ```bash
+   hermes config set model_catalog.providers.openrouter.url file:///home/user/.hermes/openrouter-models.json
+   ```
+3. If you're signed in to Claude Code in Open Terminal, Hermes also lists your Claude account's models, which adds about 18 more. Hide them (they'd only work with a Claude Max plan with extra usage credits anyway, and the Claude models on OpenRouter cover the same ones):
+   ```bash
+   hermes config set model_catalog.excluded_providers '["anthropic"]'
+   ```
+4. Hermes keeps a cached copy of the old list, so delete it:
+   ```bash
+   rm -f ~/.hermes/provider_models_cache.json ~/.hermes/cache/openrouter_curated_catalog.json
+   ```
+
+Open Terminal retries every 30 seconds or so, so Hermes should show up after a page refresh. These settings only change what the picker offers, so you can still type any OpenRouter model id into Hermes by hand. When you add models to the list later, repeat step 4.
+
+Each Hermes profile keeps its own settings and cache. A profile made with `hermes profile create <name> --clone` copies the settings above, but it can still end up with a cached copy of the full list, so repeat step 4 for it with `~/.hermes/profiles/<name>/` in place of `~/.hermes/`. For a profile made without `--clone`, run steps 2 and 3 with `hermes --profile <name>` in front of `config set` too.
+
 ### Hermes and other always-on agents
 Some agents, like Hermes, can also run as a long-lived assistant that you message from Telegram, Discord, Slack and other chat apps. You can set that up on the Open Terminal machine too, following the agent's own docs, and it will keep the same memory whether you talk to it there or in Open WebUI.
 
