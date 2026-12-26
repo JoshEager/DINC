@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-from .. import compose, migrations, openwebui, paths, state, ui
+from .. import compose, migrations, openwebui, paths, playwright, state, ui
 
 
 def _git(*args):
@@ -66,6 +66,10 @@ def run(args):
         compose.wait_for_openwebui()
         ui.ok(f"Backed up Open WebUI's database to {openwebui.backup()}.")
         count += migrations.run("openwebui")
+
+    # Open WebUI's Playwright comes from its image and the browser's from
+    # docker-compose.yml, so an image update can pull them apart.
+    playwright.check()
 
     state.set_meta("updated_at", int(time.time()))
     ui.ok(f"DINC is up to date ({count} migration step{'s' if count != 1 else ''} ran).")

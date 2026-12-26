@@ -20,6 +20,12 @@ services:
       ENABLE_WEB_SEARCH: "true"
       WEB_SEARCH_ENGINE: "searxng"
       SEARXNG_QUERY_URL: "http://searxng:8080/search?q=<query>"
+      # When Open WebUI or one of its tools fetches a URL, the page is loaded in
+      # the playwright container instead of being downloaded as plain HTML, so
+      # scripts run and the text comes from the page's <main> element. Only new
+      # installs read this: an existing one is switched over by a migration.
+      WEB_LOADER_ENGINE: "playwright"
+      PLAYWRIGHT_WS_URL: "ws://playwright:3000"
       ENABLE_FOLLOW_UP_GENERATION: "false"
       ENABLE_IMAGE_GENERATION: "true"
       IMAGE_GENERATION_MODEL: ${IMAGE_GEN_MODEL}
@@ -30,6 +36,23 @@ services:
     depends_on:
       - tailscale
       - open-terminal
+      - playwright
+
+  # Playwright is the browser that loads web pages for Open WebUI (see
+  # WEB_LOADER_ENGINE above). It has to serve the same Playwright version as
+  # the Open WebUI image bundles, so the two numbers here move together with
+  # that image (the README has the command to check it). Nothing outside this
+  # stack can reach it: it is not published, only on the ai-stack network.
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.60.0-noble
+    command: npx -y playwright@1.60.0 run-server --port 3000 --host 0.0.0.0
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+    # Chromium dies on larger pages with docker's default 64MB of /dev/shm.
+    shm_size: 1gb
+    networks:
+      - ai-stack
 
   # Tailscale is used for networking (highly recommend learning it--it's an awesome tool)
   tailscale:

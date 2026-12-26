@@ -36,6 +36,27 @@ Every container runs in the same timezone as the machine you installed on. To us
 ## Open Web UI With Sensible defaults
 DINC configures and runs an instance of [Open WebUI](https://github.com/open-webui/open-webui). Open WebUI is essentially a clone of Chat-GPT's frontend, but with way more features and way cooler. It also keeps your chats privately stored on your computer. The features of Open WebUI are almost limitless. 
 
+## Web Pages Loaded in a Real Browser
+Open WebUI fetches URLs in two places: the `fetch_url` tool, and the pages web search results pull in. By default it does that with a plain HTTP request and strips the tags off the HTML, which misses anything a page builds with JavaScript and keeps all the menus and sidebars. DINC runs a small Playwright container to fix that: Open WebUI hands it the URL, Chromium loads the page, and what comes back is the text of the page's `<main>` element.
+
+- **JavaScript runs first**, so pages that render their content in the browser come back complete.
+- **You get the article, not the chrome.** Scoping to `<main>` drops the header, navigation and footer that a full-document strip keeps. Pages without exactly one `<main>` fall back to the whole rendered body.
+- **Collapsed sections get opened**, so a hidden answer (a Superuser solution, a docs accordion) is in what the model reads.
+- **Images, fonts and media aren't downloaded**, and a page is given up on after 10 seconds by default.
+
+What it does not do is get past a bot check. Open WebUI fetches the page through its own HTTP client and only uses Chromium to run the scripts, so Cloudflare-protected sites like Superuser and Reddit still refuse. Fall back to the search snippet, or use a site's API.
+
+An install that already exists picks this up from **Update**, which starts the new container and switches Open WebUI's loader setting; a new install starts with it.
+
+### When a web fetch stops working
+The browser container and the Open WebUI image each contain half of Playwright, and the halves have to be the same version. They fail loudly when they aren't: the fetch hangs until it times out, and the log carries a connection error from Playwright's json pipe (usually `KeyError: 'error'`). An Open WebUI update can change its half: **Update** checks this for you once the stack is back up and warns if the two have drifted apart, and you can check it yourself with:
+```bash
+docker compose exec openwebui python -c "import importlib.metadata as m; print(m.version('playwright'))"
+```
+If that isn't `1.60.0`, put it in both places in the `playwright` service of `docker-compose.yml` (the `image:` tag and the `npx` command), then `docker compose up -d`.
+
+Two things to know if you point `PLAYWRIGHT_WS_URL` somewhere else yourself: it has to be a Playwright server endpoint (`playwright run-server`, which is what the container above runs), not a browserless or CDP URL (Open WebUI hangs on those). And the browser container sits on the stack's internal network only, so nothing on your tailnet can reach it.
+
 ## Give Your LLMS Their Own Sandboxed Linux Machine
 By default, DINC configures and runs [Open Terminal](https://github.com/open-webui/open-terminal) and connects it to Open Web UI through the dedicated terminal integration. Your LLM gets a full Linux environment where it can install its own packages, create files, run code, and even make github PRs if you ask it to. Open Terminal also adds a file browser and an interactive terminal pane to the UI.
 
@@ -151,6 +172,7 @@ So when a new version of DINC needs to change something on an existing install, 
 | `dinc/commands/` | One file per area: install, update, status, services, settings, agents. Register new commands in `commands/__init__.py`, which adds them to the menu and command line at once |
 | `dinc/migrations/` | One file per migration (`m0003_short_name.py`). How to write one is explained at the top of `migrations/__init__.py` |
 | `dinc/openwebui.py` | Reads and changes Open WebUI settings inside the running container |
+| `dinc/playwright.py` | Checks Open WebUI's Playwright and the browser container's are the same version |
 | `dinc/compose.py`, `envfile.py`, `state.py` | docker compose, the `.env` file, and `dinc/state.db` |
 
 The one rule to remember: when you change a default, change it in two places. Put it in `docker-compose.yml` (or the install command) for new installs, and in a migration for existing ones. New installs mark every migration as done, because they already start out current.
