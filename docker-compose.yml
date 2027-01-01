@@ -115,6 +115,14 @@ services:
       # Extra ACP agents beyond the built-in ones, as JSON. Manage them with
       # "ACP agents" in DINC.py, which stores them as ACP_AGENTS in .env.
       OPEN_TERMINAL_ACP_AGENTS: ${ACP_AGENTS:-}
+      # Commands the model runs through Open Terminal's /execute endpoint have
+      # no one at the keyboard to press q, so a pager (git log, git diff, less,
+      # man) sits there until the call times out. These make every command print
+      # its whole output and exit. Newer Open Terminal images set the same two
+      # variables themselves (open-terminal#283); this keeps older images and
+      # anything else that picks up the environment behaving the same way.
+      PAGER: cat
+      GIT_PAGER: cat
     networks:
       - ai-stack
 
